@@ -12,31 +12,34 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lemartinster.iparrorratza.data.TablillaRepositorio
 import com.lemartinster.iparrorratza.nav.Declinacion
 import com.lemartinster.iparrorratza.sensor.CompassSensor
 import com.lemartinster.iparrorratza.ui.AjustesCorreccion
-import com.lemartinster.iparrorratza.ui.CompassScreen
+import com.lemartinster.iparrorratza.ui.AppIparrorratza
+import com.lemartinster.iparrorratza.ui.DemoraRegistrada
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var brujula: CompassSensor
+    private lateinit var repositorio: TablillaRepositorio
 
     /** dm calculada con el WMM; null hasta tener posición. */
     private var dmAutomatica by mutableStateOf<Double?>(null)
+
+    /** Ajustes del usuario (sin la dm automática, que llega aparte). */
+    private var ajustesUsuario by mutableStateOf(AjustesCorreccion())
 
     private val pedirUbicacion = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -46,24 +49,23 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         brujula = CompassSensor(this)
+        repositorio = TablillaRepositorio(this)
+        ajustesUsuario = AjustesCorreccion(
+            usarTablilla = repositorio.cargarUsarTablilla(),
+            tablilla = repositorio.cargarTablilla(),
+        )
 
         setContent {
             MaterialTheme(colorScheme = esquemaNautico) {
                 val estado by brujula.estado.collectAsStateWithLifecycle()
-                var usarManual by rememberSaveable { mutableStateOf(false) }
-                var dmManual by rememberSaveable { mutableStateOf("") }
-                var desvio by rememberSaveable { mutableStateOf("0") }
+                val demoras = remember { mutableStateListOf<DemoraRegistrada>() }
 
-                Scaffold(modifier = Modifier.fillMaxSize(), containerColor = esquemaNautico.background) { padding ->
-                    CompassScreen(
-                        estado = estado,
-                        ajustes = AjustesCorreccion(dmAutomatica, usarManual, dmManual, desvio),
-                        onUsarDmManual = { usarManual = it },
-                        onDmManual = { dmManual = it },
-                        onDesvio = { desvio = it },
-                        modifier = Modifier.padding(padding),
-                    )
-                }
+                AppIparrorratza(
+                    estado = estado,
+                    ajustes = ajustesUsuario.copy(dmAutomatica = dmAutomatica),
+                    onAjustes = ::aplicarAjustes,
+                    demoras = demoras,
+                )
             }
         }
 
@@ -72,6 +74,14 @@ class MainActivity : ComponentActivity() {
         } else {
             pedirUbicacion.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
+    }
+
+    /** Guarda en el móvil lo que haya cambiado de la tablilla. */
+    private fun aplicarAjustes(nuevos: AjustesCorreccion) {
+        val anteriores = ajustesUsuario
+        if (nuevos.tablilla != anteriores.tablilla) repositorio.guardarTablilla(nuevos.tablilla)
+        if (nuevos.usarTablilla != anteriores.usarTablilla) repositorio.guardarUsarTablilla(nuevos.usarTablilla)
+        ajustesUsuario = nuevos.copy(dmAutomatica = null)
     }
 
     override fun onResume() {
@@ -123,9 +133,11 @@ class MainActivity : ComponentActivity() {
 
 private val esquemaNautico = darkColorScheme(
     primary = Color(0xFFF5B700),
+    onPrimary = Color(0xFF1A1300),
     background = Color(0xFF0B1320),
     surface = Color(0xFF15202F),
     surfaceVariant = Color(0xFF1C2A3D),
+    surfaceContainer = Color(0xFF15202F),
     onBackground = Color(0xFFE8E6E1),
     onSurface = Color(0xFFE8E6E1),
 )

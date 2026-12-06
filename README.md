@@ -15,32 +15,45 @@ Convenio de signos: Este positivo, Oeste negativo (como en los exámenes PER / P
 
 > El rumbo que da el móvil es el de **su** aguja: el Δ que introduzcas es el desvío del móvil en el sitio del barco donde lo uses. A bordo, el móvil se desvía cerca de motores, altavoces y metal; es un apoyo, no sustituye a la aguja de bitácora.
 
-## Fase 2 (prevista)
+## Fase 2
 
-- Tablilla de desvíos editable (Δ según el rumbo).
-- Modo marcación: apuntar con el móvil en vertical a un faro o punta y fijar la marcación de aguja, convertida a verdadera.
-- Integración con Nabigatu para situarse en la carta.
+Tres pestañas: **Brújula · Demoras · Tablilla**.
+
+- **Tablilla de desvíos** cada 15° (24 casillas), editable y guardada en el móvil. Entre casillas se interpola (también al pasar por el norte). En la brújula se elige si Δ sale de la tablilla o se pone a mano.
+- **Demoras con la cámara**: móvil en vertical, se apunta con la cruz al faro o la marca y se pulsa «Fijar demora». La app da Zv = Za + dm + Δ, usando el Δ del **rumbo del barco** (no el de la dirección del faro), y la marcación M = Zv − Rv (Er/Br). Las demoras quedan en una lista con su hora, para situarse por dos o tres demoras.
+- **Desvío por enfilación**: con una enfilación de Zv conocida por la carta, Ct = Zv − Za y Δ = Ct − dm. Un botón guarda ese Δ en la casilla de la tablilla del rumbo que lleva el barco.
+
+Vocabulario: **demora** (Z) es el ángulo desde el norte; **marcación** (M), desde la proa.
+
+## Próximo
+
+- Integración con Nabigatu para situarse en la carta con las demoras tomadas.
 
 ## Compilar
 
 Abre la carpeta en Android Studio y deja que sincronice Gradle (genera el wrapper si hace falta, o ejecuta `gradle wrapper`). Después:
 
 ```bash
-./gradlew test             # pruebas unitarias (rumbos y filtro)
+./gradlew test             # pruebas unitarias
 ./gradlew installDebug     # instala en el móvil conectado por USB
 ```
 
 Requisitos: JDK 17, minSdk 26 (Android 8.0).
 
+> No compiles en un disco exFAT (como el T9): macOS crea archivos ocultos `._*` que rompen la compilación. Usa el disco interno.
+
 ## Estructura
 
 ```
 app/src/main/java/com/lemartinster/iparrorratza/
-├── MainActivity.kt          ciclo de vida, permiso de ubicación, dm automática
-├── nav/Rumbos.kt            correcciones de rumbo (lógica pura, con pruebas)
-├── nav/Declinacion.kt       dm con el WMM de Android
-├── sensor/CompassSensor.kt  lectura del sensor y calibración
-├── sensor/FiltroAngular.kt  filtro paso bajo para ángulos (con pruebas)
-├── ui/CompassScreen.kt      pantalla principal
-└── ui/RosaVientos.kt        rosa de los vientos dibujada con Canvas
+├── MainActivity.kt              ciclo de vida, ubicación, dm automática, guardado
+├── data/TablillaRepositorio.kt  tablilla guardada en el móvil
+├── nav/Rumbos.kt                correcciones de rumbo (lógica pura, con pruebas)
+├── nav/TablillaDesvios.kt       tablilla, interpolación, Rv → Ra (con pruebas)
+├── nav/Demoras.kt               demoras, marcaciones, enfilación (con pruebas)
+├── nav/Declinacion.kt           dm con el WMM de Android
+├── sensor/CompassSensor.kt      lectura del sensor y calibración
+├── sensor/Orientacion.kt        rumbo del canto y demora de la cámara (con pruebas)
+├── sensor/FiltroAngular.kt      filtro paso bajo para ángulos (con pruebas)
+└── ui/                          pestañas, brújula, demoras, tablilla, cámara
 ```

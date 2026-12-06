@@ -26,8 +26,14 @@ enum class Calibracion { DESCONOCIDA, NO_FIABLE, BAJA, MEDIA, ALTA;
 }
 
 data class EstadoBrujula(
-    /** Rumbo de aguja del móvil en grados [0, 360), o null si aún no hay lectura. */
+    /** Rumbo de aguja del canto superior (móvil en horizontal), o null si aún no hay lectura. */
     val rumbo: Double? = null,
+    /** Demora de aguja hacia la que mira la cámara (móvil en vertical). */
+    val demoraCamara: Double? = null,
+    /** Elevación del eje de la cámara sobre el horizonte, en grados. */
+    val elevacionCamara: Double = 0.0,
+    /** Último rumbo leído con la pantalla claramente hacia arriba. */
+    val ultimoRaHorizontal: Double? = null,
     val calibracion: Calibracion = Calibracion.DESCONOCIDA,
     val sensorDisponible: Boolean = true,
 )
@@ -36,8 +42,8 @@ data class EstadoBrujula(
  * Lee el rumbo con el sensor de vector de rotación (fusión de magnetómetro,
  * acelerómetro y giroscopio) y la calidad de calibración del magnetómetro.
  *
- * Fase 1: pensado para usar el móvil en horizontal (pantalla hacia arriba),
- * como una brújula de mano.
+ * Da a la vez el rumbo del canto superior (móvil en horizontal, como brújula
+ * de mano) y la demora de la cámara trasera (móvil en vertical, para apuntar).
  */
 class CompassSensor(context: Context) : SensorEventListener {
 
@@ -46,9 +52,9 @@ class CompassSensor(context: Context) : SensorEventListener {
     private val rotacion: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
     private val magnetico: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
 
-    private val filtro = FiltroAngular(alfa = 0.15)
+    private val filtroCanto = FiltroAngular(alfa = 0.15)
+    private val filtroCamara = FiltroAngular(alfa = 0.15)
     private val matriz = FloatArray(9)
-    private val orientacion = FloatArray(3)
 
     private val _estado = MutableStateFlow(EstadoBrujula(sensorDisponible = rotacion != null))
     val estado: StateFlow<EstadoBrujula> = _estado.asStateFlow()
@@ -60,17 +66,24 @@ class CompassSensor(context: Context) : SensorEventListener {
 
     fun detener() {
         sensorManager.unregisterListener(this)
-        filtro.reiniciar()
+        filtroCanto.reiniciar()
+        filtroCamara.reiniciar()
     }
 
     override fun onSensorChanged(event: SensorEvent) {
         when (event.sensor.type) {
             Sensor.TYPE_ROTATION_VECTOR -> {
                 SensorManager.getRotationMatrixFromVector(matriz, event.values)
-                SensorManager.getOrientation(matriz, orientacion)
-                val azimut = Math.toDegrees(orientacion[0].toDouble())
-                val suavizado = filtro.actualizar(azimut)
-                _estado.value = _estado.value.copy(rumbo = suavizado)
+                val rumbo = filtroCanto.actualizar(Orientacion.azimutCanto(matriz))
+                val demora = filtroCamara.actualizar(Orientacion.azimutCamara(matriz))
+                val anterior = _estado.value
+                _estado.value = anterior.copy(
+                    rumbo = rumbo,
+                    demoraCamara = demora,
+                    elevacionCamara = Orientacion.elevacionCamara(matriz),
+                    ultimoRaHorizontal =
+                        if (Orientacion.pantallaHaciaArriba(matriz)) rumbo else anterior.ultimoRaHorizontal,
+                )
             }
             Sensor.TYPE_MAGNETIC_FIELD -> actualizarCalibracion(event.accuracy)
         }
