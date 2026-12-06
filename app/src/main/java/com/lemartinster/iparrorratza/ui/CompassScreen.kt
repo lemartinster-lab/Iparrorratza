@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -22,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -94,7 +94,7 @@ private fun ContenidoBrujula(
             text = ra?.let { Rumbos.formatearRumbo(it) } ?: "---°",
             fontSize = 64.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            style = estiloCifras(),
         )
         Text(
             text = ra?.let { "Ra · ${Rumbos.puntoCardinal(it)}" } ?: "Esperando al sensor…",
@@ -130,6 +130,8 @@ private fun TarjetaCorreccion(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Corrección total", style = MaterialTheme.typography.titleSmall)
+
+            Fila("Ra (aguja)", ra?.let { Rumbos.formatearRumbo(it) } ?: "---°")
 
             val dmAuto = ajustes.dmAutomatica
             Fila(
@@ -181,7 +183,7 @@ private fun Fila(etiqueta: String, valor: String, destacado: Boolean = false) {
         Text(etiqueta, Modifier.weight(1f))
         Text(
             valor,
-            fontFamily = FontFamily.Monospace,
+            style = estiloCifras(),
             fontWeight = if (destacado) FontWeight.Bold else FontWeight.Normal,
             fontSize = if (destacado) 22.sp else 16.sp,
         )
@@ -198,3 +200,6 @@ private fun Aviso(texto: String) {
     }
 }
 
+/** Cifras de ancho fijo (tabulares) sin usar una fuente monoespaciada. */
+@Composable
+private fun estiloCifras() = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")

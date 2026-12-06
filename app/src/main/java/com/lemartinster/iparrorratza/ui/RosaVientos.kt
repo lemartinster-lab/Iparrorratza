@@ -72,10 +72,11 @@ fun RosaVientos(rumbo: Double, modifier: Modifier = Modifier) {
                 val a = Math.toRadians(g.toDouble() - 90.0)
                 val x = centro.x + r * cos(a).toFloat()
                 val y = centro.y + r * sin(a).toFloat() + paint.textSize / 3f
-                // Cada etiqueta se gira para que se lea desde el centro.
+                // Se contragira con el rumbo para que cada etiqueta quede
+                // siempre derecha en la pantalla, gire como gire la rosa.
                 drawContext.canvas.nativeCanvas.apply {
                     save()
-                    rotate(g.toFloat(), x, y - paint.textSize / 3f)
+                    rotate(rumbo.toFloat(), x, y - paint.textSize / 3f)
                     drawText(etiqueta, x, y, paint)
                     restore()
                 }
