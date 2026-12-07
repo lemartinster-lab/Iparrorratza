@@ -25,9 +25,13 @@ Tres pestañas: **Brújula · Demoras · Tablilla**.
 
 Vocabulario: **demora** (Z) es el ángulo desde el norte; **marcación** (M), desde la proa.
 
-## Próximo
+## Enlace con Nabigatu
 
-- Integración con Nabigatu para situarse en la carta con las demoras tomadas.
+En la pestaña Demoras se marcan dos demoras de la lista y «Situarme en Nabigatu» abre [Nabigatu](https://nabigatu.vercel.app/) en «Situación por demoras» con las dos demoras verdaderas ya puestas:
+
+`https://nabigatu.vercel.app/?origen=iparrorratza&dv1=…&dv2=…&t=…&rv=…#situacion`
+
+`dv1` es la más antigua, `t` los segundos entre ambas y `rv` el rumbo verdadero del barco en la 1.ª. Con 2 minutos o menos, Nabigatu usa «2 demoras»; con más, «No simultáneas». Los faros se eligen allí en «Mis faros». El enlace se construye en `nav/EnlaceNabigatu.kt`.
 
 ## Compilar
 

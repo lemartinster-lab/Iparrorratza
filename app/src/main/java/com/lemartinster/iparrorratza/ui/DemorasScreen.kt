@@ -19,12 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,11 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.lemartinster.iparrorratza.nav.Demoras
+import com.lemartinster.iparrorratza.nav.EnlaceNabigatu
 import com.lemartinster.iparrorratza.nav.Rumbos
 import com.lemartinster.iparrorratza.nav.TablillaDesvios
 import com.lemartinster.iparrorratza.sensor.EstadoBrujula
@@ -49,12 +53,16 @@ import kotlin.math.abs
 
 /** Una demora tomada y ya corregida. */
 data class DemoraRegistrada(
+    /** Instante en que se fijó (milisegundos); sirve también de identificador. */
+    val instanteMs: Long,
     val hora: String,
     val za: Double,
     val raBarco: Double,
     val desvio: Double,
     val ct: Double,
     val zv: Double,
+    /** Rumbo verdadero del barco al tomarla. */
+    val rv: Double,
     /** Marcación desde la proa (M = Zv − Rv). */
     val marcacion: Double,
 )
@@ -87,6 +95,9 @@ fun DemorasScreen(
     var zvCartaTexto by rememberSaveable { mutableStateOf("") }
     /** Última demora de aguja fijada (para la enfilación). */
     var zaFijada by rememberSaveable { mutableStateOf<Double?>(null) }
+    /** Demoras marcadas para mandar a Nabigatu (como mucho dos). */
+    val seleccion = remember { mutableStateListOf<Long>() }
+    val abrirEnlace = LocalUriHandler.current
 
     val za = estado.demoraCamara
     val inclinado = abs(estado.elevacionCamara) > ELEVACION_MAXIMA
@@ -185,12 +196,14 @@ fun DemorasScreen(
                 demoras.add(
                     0,
                     DemoraRegistrada(
+                        instanteMs = System.currentTimeMillis(),
                         hora = LocalTime.now().format(formatoHora),
                         za = zaAhora,
                         raBarco = ra,
                         desvio = desvio,
                         ct = Rumbos.correccionTotal(dmAhora, desvio),
                         zv = zv,
+                        rv = rv,
                         marcacion = Demoras.marcacion(zv, rv),
                     ),
                 )
@@ -219,9 +232,47 @@ fun DemorasScreen(
         if (demoras.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Demoras tomadas", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { demoras.clear() }) { Text("Borrar lista") }
+                TextButton(onClick = {
+                    demoras.clear()
+                    seleccion.clear()
+                }) { Text("Borrar lista") }
             }
-            demoras.forEach { TarjetaDemora(it) }
+
+            // --- Enviar a Nabigatu ---
+            val elegidas = demoras.filter { it.instanteMs in seleccion }
+            Button(
+                onClick = {
+                    val (a, b) = elegidas
+                    abrirEnlace.openUri(EnlaceNabigatu.construir(a.paraEnlace(), b.paraEnlace()))
+                },
+                enabled = elegidas.size == 2,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Situarme en Nabigatu") }
+            Text(
+                if (elegidas.size == 2) {
+                    "Se abrirá Nabigatu con las dos demoras verdaderas; allí eliges los faros."
+                } else {
+                    "Marca dos demoras de la lista (${elegidas.size} de 2)."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = ColorSecundario,
+            )
+
+            demoras.forEach { d ->
+                TarjetaDemora(
+                    d = d,
+                    marcada = d.instanteMs in seleccion,
+                    onMarcar = { marcar ->
+                        if (marcar) {
+                            // Si ya hay dos, se suelta la primera que se marcó.
+                            if (seleccion.size >= 2) seleccion.removeAt(0)
+                            seleccion.add(d.instanteMs)
+                        } else {
+                            seleccion.remove(d.instanteMs)
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -282,11 +333,15 @@ private fun TarjetaEnfilacion(
     }
 }
 
+private fun DemoraRegistrada.paraEnlace() =
+    EnlaceNabigatu.Demora(zv = zv, instanteMs = instanteMs, rv = rv)
+
 @Composable
-private fun TarjetaDemora(d: DemoraRegistrada) {
+private fun TarjetaDemora(d: DemoraRegistrada, marcada: Boolean, onMarcar: (Boolean) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = marcada, onCheckedChange = onMarcar)
                 Text(d.hora, style = estiloCifras(), color = ColorSecundario, modifier = Modifier.weight(1f))
                 Text(
                     "Zv ${Rumbos.formatearRumbo(d.zv)}",
